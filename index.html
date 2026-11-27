@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>CHAOS BREAKER 2.0.3 - WORLD CHAOS</title>
+<title>CHAOS BREAKER 2.1.3 - WORLD CHAOS</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:100%;height:100%;overflow:hidden;background:#030817;color:#e9faff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;touch-action:manipulation}
@@ -41,6 +41,8 @@ p{color:#b8d2df;line-height:1.6;font-size:14px}
 .jpLine{display:block!important;color:#8fb8cb!important;font-size:11px!important;line-height:1.35;margin-top:3px}
 .enLine{display:block;color:#e9faff;font-weight:700}
 .choice{min-height:104px}
+.choice{border-width:2px;transition:transform .15s,box-shadow .15s}
+.choice:active{transform:scale(.98)}
 .choice b{display:block;color:#65efff;font-size:16px}
 .choice small{display:block;color:#d4e8f2;margin-top:6px;line-height:1.4}
 .choice .jpLine{color:#91b7ca!important;font-weight:400}
@@ -136,7 +138,7 @@ p{color:#b8d2df;line-height:1.6;font-size:14px}
     <div class="logo">
       <h1>CHAOS BREAKER</h1>
       <p>DEFEND YOUR DIGITAL CORE / デジタルコアを守り抜け</p>
-      <div class="muted">VERSION 2.0.3 / WORLD CHAOS</div><div class="stageTag" id="homeWorld">WORLD / 世界: ANIMAL RIOT</div>
+      <div class="muted">VERSION 2.1.3 / WORLD CHAOS</div><div class="stageTag" id="homeWorld">WORLD / 世界: ANIMAL RIOT</div>
     </div>
     <div class="panel">
       <div class="topline"><b>PLAYER STATUS<span class="jpLine">プレイヤー情報</span></b><span class="muted" id="homeRank">ROOKIE</span></div>
@@ -147,7 +149,7 @@ p{color:#b8d2df;line-height:1.6;font-size:14px}
       </div>
       <div class="grid">
         <button class="menuBtn" id="goBattle"><b>▶ BATTLE</b><span>Start a new defense battle / 防衛戦を開始する</span></button>
-        <button class="menuBtn" id="goSkills"><b>✦ SKILL TREE</b><span>Unlock new systems and ammo / 新システム・弾種を解放する</span></button>
+        <button class="menuBtn" id="goSkills"><b>✦ SKILL TREE</b><span>Permanent basic upgrades / 基礎能力を恒久強化する</span></button>
         <button class="menuBtn" id="goCore"><b>◈ CORE LAB</b><span>Research and upgrade core defenses / コア防衛機能を研究・強化する</span></button>
         <button class="menuBtn" id="goVIP"><b>♛ VIP ROOM</b><span>Special stages, upgrades and skins / 特別ステージ・限定研究・スキン</span></button>
         <button class="menuBtn" id="goDatabase"><b>▤ DATABASE</b><span>View enemy information / 敵の情報を確認する</span></button>
@@ -162,9 +164,8 @@ p{color:#b8d2df;line-height:1.6;font-size:14px}
 <section class="screen hidden" id="skills">
   <div class="wrap">
     <div class="topline"><h2>SKILL TREE <span class="jpLine">スキルツリー</span></h2><b>DATA / データ: <span id="skillData">0</span></b></div>
-    <p>UNLOCK NEW SYSTEMS AND AMMO / 新しい戦闘システムや弾種を解放。解放した機能は出撃前に選択できます。</p>
+    <p>出撃前の攻撃力・連射速度を強化。最大体力とDATAドロップ率はコア研究所で強化できます。</p>
     <div id="skillList"></div>
-    <div class="panel" style="margin-top:14px"><h2 style="font-size:18px">AMMO LOADOUT <span class="jpLine">弾種選択</span></h2><p>Choose your ammo before battle / 出撃時に使用する弾種を選択。</p><div id="ammoList"></div></div>
     <button class="action" id="backFromSkills">BACK TO HOME / ホームに戻る</button>
   </div>
 </section>
@@ -172,7 +173,7 @@ p{color:#b8d2df;line-height:1.6;font-size:14px}
 <section class="screen hidden" id="coreLab">
   <div class="wrap">
     <div class="topline"><h2>CORE LAB <span class="jpLine">コア研究所</span></h2><b>DATA / データ: <span id="coreData">0</span></b></div>
-    <p>Research and upgrade your digital core / デジタルコアを研究・強化する。</p>
+    <p>最大体力・DATAドロップ率・防御力など、コアの恒久性能を研究・強化する。</p>
     <div id="coreList"></div>
     <button class="action" id="backFromCore">BACK TO HOME / ホームに戻る</button>
   </div>
@@ -287,6 +288,7 @@ let combo = 0, comboTimer = 0, maxCombo = 0;
 let shake = 0, coreAngle = 0;
 let bossPending = false, isBossWave = false;
 let shieldCharges = 0, supportTimer = 0;
+let pursuitTimer = 0;
 let repairCount = 0;
 let vipRun = false;
 let overdriveTimer = 0, overdriveUsed = false;
@@ -297,7 +299,8 @@ let runUpgrades = {
   rate: 0,
   multi: 0,
   pierce: 0,
-  speed: 0
+  speed: 0, shield:0, pursuit:0, overcharge:false,
+  activeAmmo:"standard", ammoLevels:{explosive:0,emp:0,ricochet:0,split:0}
 };
 
 const enemyTypes = [
@@ -317,10 +320,10 @@ const enemyTypes = [
 ];
 
 const defaultSave = {
-  version:2, data:0, dataProgress:0, best:0, bestWave:0, totalKills:0, runs:0, bossKills:0, totalEarned:0,
+  version:5, data:0, dataProgress:0, best:0, bestWave:0, totalKills:0, runs:0, bossKills:0, totalEarned:0,
   discovered:[],
-  skills:{damage:0, rate:0, multi:0, pierce:0, intercept:0, explosive:0, emp:0, ricochet:0, split:0, dataBonus:0, activeAmmo:"standard"},
-  core:{integrity:0, armor:0, shield:0, supportFire:0},
+  skills:{startDamage:0,startRate:0,startHP:0,intercept:0,dataBonus:0,damage:0,rate:0,multi:0,pierce:0,explosive:0,emp:0,ricochet:0,split:0,activeAmmo:"standard"},
+  core:{integrity:0, dataDrop:0, armor:0, shield:0, supportFire:0},
   vip:{specialStage:false,coreSkin:"default",bgSkin:"default",overdrive:false,worlds:{animal:true,food:false,stationery:false},selectedWorld:"animal",starter:{ammo:0,pierce:false,power:false,speed:false},projectiles:{classic:true},selectedProjectile:"classic"}
 };
 let save = loadSave();
@@ -332,17 +335,37 @@ function loadSave(){
     const old = JSON.parse(raw);
     const oldSkills = old.skills||{};
     const migrated = Object.assign({}, defaultSave, old, {
-      version:2,
+      version:5,
       skills: Object.assign({}, defaultSave.skills, oldSkills),
       core: Object.assign({}, defaultSave.core, old.core||{}),
       vip: Object.assign({}, defaultSave.vip, old.vip||{}, {worlds:Object.assign({}, defaultSave.vip.worlds, (old.vip||{}).worlds||{}),starter:Object.assign({},defaultSave.vip.starter,(old.vip||{}).starter||{}),projectiles:Object.assign({},defaultSave.vip.projectiles,(old.vip||{}).projectiles||{})}),
       discovered: Array.isArray(old.discovered) ? old.discovered : []
     });
-    // 旧SKILL TREEで購入した戦闘ステータス強化分はDATAに返還する
-    if((old.version||1)<2){
-      const refund = (oldSkills.damage||0)*55 + (oldSkills.rate||0)*60 + (oldSkills.multi||0)*75 + (oldSkills.pierce||0)*80;
+    // 2.0.xで購入した弾薬・シールド・支援射撃は2.1で戦闘中獲得へ移行。購入分はDATAへ返還。
+    if((old.version||1)<3){
+      const refund = ((oldSkills.explosive?550:0)+(oldSkills.emp?700:0)+(oldSkills.ricochet?850:0)+(oldSkills.split?1000:0))
+        + (old.core?.shield||0)*1200 + (old.core?.supportFire||0)*1500;
       migrated.data = (old.data||0) + refund;
-      migrated.skills.damage=0; migrated.skills.rate=0; migrated.skills.multi=0; migrated.skills.pierce=0;
+      migrated.skills.explosive=0; migrated.skills.emp=0; migrated.skills.ricochet=0; migrated.skills.split=0;
+      migrated.skills.activeAmmo="standard";
+      migrated.core.shield=0; migrated.core.supportFire=0;
+      migrated.skills.startDamage=migrated.skills.startDamage||0;
+      migrated.skills.startRate=migrated.skills.startRate||0;
+      migrated.skills.startHP=migrated.skills.startHP||0;
+      migrated.version=3;
+    }
+    // 2.1.1: 敵弾迎撃は標準機能へ移行。旧スキル購入分を返還。
+    if((old.version||1)<4){
+      if(oldSkills.intercept) migrated.data=(migrated.data||0)+650;
+      migrated.version=4;
+    }
+    // 2.1.3: 最大体力とDATAドロップ率をスキルツリーからコアラボへ移行。
+    if((old.version||1)<5){
+      migrated.core.integrity=Math.min(10,(migrated.core.integrity||0)+(oldSkills.startHP||0));
+      migrated.core.dataDrop=Math.min(5,oldSkills.dataBonus||0);
+      migrated.skills.startHP=0;
+      migrated.skills.dataBonus=0;
+      migrated.version=5;
       try{ localStorage.setItem("cb_save_v1", JSON.stringify(migrated)); }catch(e){}
     }
     return migrated;
@@ -402,7 +425,7 @@ function renderHome(){
   $("homeKills").textContent = save.totalKills;
   $("homeData").textContent = save.data;
   const hw=$("homeWorld");if(hw)hw.textContent="WORLD / 世界: "+currentWorld().name;
-  const total = ["intercept","explosive","emp","ricochet","split"].filter(k=>save.skills[k]).length + (save.skills.dataBonus||0) + (save.core.shield||0) + (save.core.supportFire||0);
+  const total = (save.skills.startDamage||0) + (save.skills.startRate||0) + (save.core.integrity||0) + (save.core.dataDrop||0);
   $("homeRank").textContent = total>=10?"ELITE / 精鋭":total>=6?"VETERAN / 熟練":total>=2?"OPERATIVE / 実戦要員":"ROOKIE / 新人";
 }
 function corePos(){ return {x:W/2, y:H*0.52}; }
@@ -421,12 +444,14 @@ function getDifficulty(w){
 }
 function stageColor(w){return ({NORMAL:"#5ef0a0",ADVANCED:"#59c8ff",HARD:"#a6b4c7",NIGHTMARE:"#b18aff",CHAOS:"#ffd35a",APOCALYPSE:"#ff914d",KHAOS:"#ff4c78"})[getDifficulty(w)];}
 function stageSpawnCount(w){
-  const base=8+Math.floor(w*1.15);
-  const tier=w<=5?0:w<=20?3:w<=35?6:w<=50?9:w<=75?13:w<=100?17:22;
-  return Math.min(70,base+tier+Math.floor(Math.max(0,w-50)*0.18));
+  // WAVE 1-10は短時間で成長を実感できる導入区間
+  if(w<=10) return 3+Math.floor(w*0.85);
+  const base=6+Math.floor(w*0.9);
+  const tier=w<=20?2:w<=35?6:w<=50?11:w<=75?16:w<=100?22:28;
+  return Math.min(70,base+tier+Math.floor(Math.max(0,w-50)*0.22));
 }
 
-function getMaxHP(){ return Math.min(100 + (save.core.integrity||0)*8, 155); }
+function getMaxHP(){ return Math.min(100 + (save.core.integrity||0)*8, 180); }
 
 function updateHUD(){
   $("uiWave").textContent = String(wave).padStart(2,"0") + " " + getDifficulty(wave);
@@ -434,7 +459,7 @@ function updateHUD(){
   $("uiLevel").textContent = level;
   $("uiData").textContent = save.data;
   const maxHP = getMaxHP();
-  $("hpText").textContent = Math.max(0, Math.ceil(hp)) + " / " + maxHP + ((save.core.shield||0)>0 ? "  /  SHIELD・シールド "+shieldCharges : "");
+  $("hpText").textContent = Math.max(0, Math.ceil(hp)) + " / " + maxHP + (shieldCharges>0 ? "  /  SHIELD・シールド "+shieldCharges : "");
   $("hpFill").style.width = (Math.max(0, Math.min(hp, maxHP)) / maxHP * 100) + "%";
   if(boss){
     $("bossBar").classList.remove("hidden");
@@ -449,8 +474,8 @@ function updateHUD(){
 
 function applyRunStats(){
   const starter=save.vip.starter||{};
-  damage = 1 + runUpgrades.damage + (starter.power?0.18:0);
-  rate = Math.max(70, 280 - runUpgrades.rate*28);
+  damage = 1 + (save.skills.startDamage||0)*0.12 + runUpgrades.damage + (starter.power?0.18:0);
+  rate = Math.max(70, 280 - (save.skills.startRate||0)*9 - runUpgrades.rate*28);
   multi = Math.min(4, 1 + (starter.ammo ? 1 : 0) + runUpgrades.multi);
   pierce = Math.min(3, runUpgrades.pierce + (starter.pierce?1:0));
   bulletSpeed = 700 + runUpgrades.speed * 90 + (starter.speed?55:0);
@@ -581,12 +606,12 @@ function startBattle(special=false){
   hp = getMaxHP();
   level = 1; wave = 1; kills = 0;
   combo = 0; maxCombo = 0; repairCount = 0; overdriveTimer=0; overdriveUsed=false;
-  runUpgrades = {damage:0, rate:0, multi:0, pierce:0, speed:0};
+  runUpgrades = {damage:0, rate:0, multi:0, pierce:0, speed:0, shield:0, pursuit:0, overcharge:false, activeAmmo:"standard", ammoLevels:{explosive:0,emp:0,ricochet:0,split:0}};
   applyRunStats();
   enemies = []; bullets = []; particles = []; enemyBullets = [];
   boss = null; cleared = false; bossPending = false; isBossWave = false;
-  shieldCharges = save.core.shield||0; supportTimer = 0;
-  spawnLeft = vipRun?12:7; spawnTimer = 0.55;
+  shieldCharges = 0; supportTimer = 0; pursuitTimer = 0;
+  spawnLeft = vipRun?12:stageSpawnCount(1); spawnTimer = 0.24;
   running = true; paused = false; fireHeld = false;
   lastShot = 0; lastTime = performance.now(); shake = 0;
 
@@ -598,7 +623,7 @@ function startBattle(special=false){
 
 function makeEnemy(type, pos){
   const def = enemyTypes.find(t => t.id === type) || enemyTypes[0];
-  const scale = 1 + Math.max(0,wave-1)*0.055 + Math.max(0,wave-50)*0.035 + Math.max(0,wave-100)*0.045;
+  const scale = wave<=5 ? 1 : 1 + Math.max(0,wave-1)*0.055 + Math.max(0,wave-50)*0.035 + Math.max(0,wave-100)*0.045;
   let x, y;
   if(pos){ x=pos.x; y=pos.y; }
   else{
@@ -624,9 +649,9 @@ function makeEnemy(type, pos){
     color: def.color,
     x, y,
     r: def.r,
-    hp: type==="boss" ? Math.floor(def.hp + wave*6.5) : Math.ceil(def.hp * scale),
-    maxHp: type==="boss" ? Math.floor(def.hp + wave*6.5) : Math.ceil(def.hp * scale),
-    speed: def.speed===0?0:Math.max(8,Number(def.speed) + Math.min(wave*0.45,18) - (def.hp>=6?wave*0.12:0)),
+    hp: type==="boss" ? (wave<=5?35:Math.floor(def.hp + wave*6.5)) : Math.ceil(def.hp * scale),
+    maxHp: type==="boss" ? (wave<=5?35:Math.floor(def.hp + wave*6.5)) : Math.ceil(def.hp * scale),
+    speed: def.speed===0?0:Math.max(8,(Number(def.speed) + Math.min(wave*0.45,18) - (def.hp>=6?wave*0.12:0))*(wave<=5?0.72:1)),
     score: def.score,
     hit: 0,
     phase: Math.random()*6.28,
@@ -643,9 +668,8 @@ function makeEnemy(type, pos){
 function chooseType(){
   const pool=["basic","basic"];
   if(wave>=2)pool.push("swift");
-  if(wave>=4)pool.push("tank");
-  if(wave>=5)pool.push("zigzag","splitter");
-  if(wave>=8)pool.push("pair","shooter");
+  if(wave>=8)pool.push("pair");
+  if(wave>=11)pool.push("tank","zigzag","splitter","shooter");
   if(wave>=11)pool.push("shielder","turret");
   if(wave>=16)pool.push("spawner","repairer");
   if(wave>=21)pool.push("sniper","shielder","tank");
@@ -657,25 +681,29 @@ function chooseType(){
 }
 
 function shouldLevelUp(){
-  if(isBossWave) return true;
-  const milestones = [3,5,8,10,13,15,18,20,23,25,28,30];
-  return milestones.indexOf(wave) !== -1;
+  // 3 → 5 → 8 → 10 → 13 → 15... のテンポで成長
+  const phase=wave%5;
+  return phase===3 || phase===0;
 }
 
 function shoot(now){
   const c = corePos();
   const base = Math.atan2(aim.y - c.y, aim.x - c.x);
-  const angleSets={1:[0],2:[-0.13,0.13],3:[-0.22,0,0.22],4:[-0.28,-0.09,0.09,0.28]};
-  const angles = angleSets[Math.min(4,multi)] || [0];
-  const ammo = save.skills.activeAmmo || "standard";
-  angles.forEach(a=>{
-    const ang = base + a;
+  // マルチショットは照準方向を全弾で共有。弾の発射位置だけを垂直方向にずらし、
+  // 2発以上でも弾道の中心がエイム位置と一致するようにする。
+  const offsets={1:[0],2:[-9,9],3:[-13,0,13],4:[-17,-6,6,17]};
+  const lanes = offsets[Math.min(4,multi)] || [0];
+  const ammo = runUpgrades.activeAmmo || "standard";
+  const dirX=Math.cos(base), dirY=Math.sin(base);
+  const sideX=-dirY, sideY=dirX;
+  lanes.forEach(offset=>{
     bullets.push({
-      x: c.x + Math.cos(ang)*26,
-      y: c.y + Math.sin(ang)*26,
-      vx: Math.cos(ang)*bulletSpeed,
-      vy: Math.sin(ang)*bulletSpeed,
-      life: 1.3, age:0, ammo, chain:0, splitDone:false, damageScale:1
+      x: c.x + dirX*26 + sideX*offset,
+      y: c.y + dirY*26 + sideY*offset,
+      vx: dirX*bulletSpeed,
+      vy: dirY*bulletSpeed,
+      life: 1.3, age:0, ammo, chain:0, splitDone:false,
+      damageScale:1 + Math.max(0,(runUpgrades.ammoLevels[ammo]||1)-1)*0.12
     });
   });
   lastShot = now;
@@ -707,8 +735,8 @@ function takeDamage(amount){
 }
 
 function grantData(baseAmount){
-  const multiplier = 1 + (save.skills.dataBonus||0)*0.1;
-  const total = (save.dataProgress||0) + baseAmount*0.82*multiplier;
+  // DATA BONUSは敵のドロップ確率だけに作用。報酬量は増やさない。
+  const total = (save.dataProgress||0) + baseAmount;
   const whole = Math.floor(total + 1e-9);
   save.dataProgress = total - whole;
   if(whole > 0){ save.data += whole; save.totalEarned += whole; }
@@ -721,8 +749,12 @@ function addDataPopup(x,y,amount){
 }
 
 function killDataReward(e){
-  const rewards={basic:12,swift:14,tank:28,splitter:18,zigzag:18,pair:15,shooter:22,shielder:28,spawner:32,sniper:30,repairer:28,turret:26,boss:250,fragment:2};
-  return rewards[e.id] ?? 12;
+  // ボス撃破だけは確定報酬。それ以外の敵は10%が基本、スキルで最大30%。
+  if(e.id==="boss") return 15;
+  const dropChance=Math.min(0.30,0.10+(save.core.dataDrop||0)*0.04);
+  if(Math.random()>=dropChance) return 0;
+  const rewards={basic:1,swift:1,tank:3,splitter:2,zigzag:2,pair:1,shooter:2,shielder:3,spawner:3,sniper:3,repairer:2,turret:3,fragment:1};
+  return rewards[e.id] ?? 1;
 }
 
 function addKill(e){
@@ -761,89 +793,57 @@ function addKill(e){
 }
 
 function giveWaveReward(){
-  let gain = 35 + Math.min(wave*4, 200);
-  if(isBossWave) gain += 150;
+  let gain = 5;
+  if(isBossWave) gain += 10;
   const received = grantData(gain);
   addDataPopup(W/2, H*0.43, received);
   saveGame();
 }
 
 function levelUp(){
-  paused = true;
-  fireHeld = false;
-  level++;
-
-  const allOptions = [
-    {
-      id:"damage",
-      name:"DAMAGE UP / 攻撃力アップ",
-      max:4,
-      desc:()=> `Increase damage / 与えるダメージが増加　Lv.${runUpgrades.damage}/4`,
-      can:()=> runUpgrades.damage < 4,
-      fn:()=> { runUpgrades.damage++; }
-    },
-    {
-      id:"rate",
-      name:"FIRE RATE UP / 連射速度アップ",
-      max:4,
-      desc:()=> `Shoot faster / 弾の発射間隔が短くなる　Lv.${runUpgrades.rate}/4`,
-      can:()=> runUpgrades.rate < 4,
-      fn:()=> { runUpgrades.rate++; }
-    },
-    {
-      id:"multi",
-      name:"MULTI SHOT / 同時発射数アップ",
-      max:2,
-      desc:()=> `Fire more bullets at once / 一度に発射する弾数が増える　Lv.${runUpgrades.multi}/2`,
-      can:()=> runUpgrades.multi < 2,
-      fn:()=> { runUpgrades.multi++; }
-    },
-    {
-      id:"pierce",
-      name:"PIERCE UP / 貫通力アップ",
-      max:3,
-      desc:()=> `Bullets pierce more enemies / 弾がより多くの敵を貫通する　Lv.${runUpgrades.pierce}/3`,
-      can:()=> runUpgrades.pierce < 3,
-      fn:()=> { runUpgrades.pierce++; }
-    },
-    {
-      id:"speed",
-      name:"BULLET SPEED / 弾速アップ",
-      max:3,
-      desc:()=> `Bullets travel faster / 弾の飛ぶ速度が上がる　Lv.${runUpgrades.speed}/3`,
-      can:()=> runUpgrades.speed < 3,
-      fn:()=> { runUpgrades.speed++; }
-    },
-    {
-      id:"repair",
-      name:"CORE REPAIR / コア修復",
-      max:99,
-      desc:()=> `Restore ${[30,25,20,15,10][Math.min(repairCount,4)]}% of max HP / 最大耐久の${[30,25,20,15,10][Math.min(repairCount,4)]}%を回復（${repairCount+1}回目）`,
-      can:()=> true,
-      fn:()=> { const pct=[0.30,0.25,0.20,0.15,0.10][Math.min(repairCount,4)]; const maxHp=getMaxHP(); hp=Math.min(maxHp,hp+maxHp*pct); repairCount++; }
-    }
+  paused=true;fireHeld=false;level++;
+  const rarityRoll=()=>{const r=Math.random();return r<.60?"COMMON":r<.87?"RARE":r<.98?"EPIC":"LEGENDARY";};
+  const rarityStyle={COMMON:{color:"#b7c7d8",label:"COMMON"},RARE:{color:"#58b8ff",label:"RARE"},EPIC:{color:"#c184ff",label:"EPIC"},LEGENDARY:{color:"#ffd45c",label:"LEGENDARY"}};
+  const ammoNames={explosive:"EXPLOSIVE",emp:"EMP",ricochet:"RICOCHET",split:"SPLIT"};
+  const ammoInfo={
+    explosive:{jp:"爆発弾",unlock:"命中すると爆発し、周囲の敵にもダメージを与える。敵が集まっている場所で効果的。",upgrade:"爆発弾の威力を強化。周囲の敵にもまとめてダメージを与えられる。"},
+    emp:{jp:"EMP弾",unlock:"命中した敵の動きを一時停止させる。素早い敵や危険な敵への足止めに有効。",upgrade:"停止時間を延長し、敵をより長く足止めする。"},
+    ricochet:{jp:"反射弾",unlock:"敵に命中すると近くの別の敵へ跳ね返る。複数の敵を連続して攻撃できる。",upgrade:"連続で跳ね返れる回数を増やす。敵が近くに集まっているほど強力。"},
+    split:{jp:"分裂弾",unlock:"発射後、飛行中に3方向へ分裂する。広い範囲の敵を狙える。",upgrade:"分裂弾の威力を強化し、広範囲への攻撃力を高める。"}
+  };
+  const options=[
+    {id:"damage",name:"DAMAGE UP / 攻撃力アップ",rarity:"COMMON",max:5,can:()=>runUpgrades.damage<5,desc:()=>`攻撃力 +1 / Lv.${runUpgrades.damage}/5`,fn:()=>runUpgrades.damage++},
+    {id:"rate",name:"FIRE RATE / 連射速度",rarity:"COMMON",max:5,can:()=>runUpgrades.rate<5,desc:()=>`連射間隔を短縮 / Lv.${runUpgrades.rate}/5`,fn:()=>runUpgrades.rate++},
+    {id:"multi",name:"MULTI SHOT / 同時発射",rarity:"RARE",max:3,can:()=>runUpgrades.multi<3,desc:()=>`同時発射数 +1 / Lv.${runUpgrades.multi}/3`,fn:()=>runUpgrades.multi++},
+    {id:"pierce",name:"PIERCE / 貫通力",rarity:"RARE",max:4,can:()=>runUpgrades.pierce<4,desc:()=>`貫通力 +1 / Lv.${runUpgrades.pierce}/4`,fn:()=>runUpgrades.pierce++},
+    {id:"speed",name:"BULLET SPEED / 弾速",rarity:"COMMON",max:4,can:()=>runUpgrades.speed<4,desc:()=>`弾速アップ / Lv.${runUpgrades.speed}/4`,fn:()=>runUpgrades.speed++},
+    {id:"overcharge",name:"CORE OVERCHARGE / コア過負荷",rarity:"LEGENDARY",max:1,can:()=>!runUpgrades.overcharge,desc:()=>"攻撃力と連射速度を大幅強化する伝説級強化",fn:()=>{runUpgrades.overcharge=true;runUpgrades.damage+=2;runUpgrades.rate+=2;}},
+    {id:"shield",name:"EMERGENCY SHIELD / シールド",rarity:"EPIC",max:4,can:()=>runUpgrades.shield<4,desc:()=>`コアへの攻撃を1回防ぐ。所持 ${shieldCharges} / 強化Lv.${runUpgrades.shield}`,fn:()=>{runUpgrades.shield++;shieldCharges++;}},
+    {id:"pursuit",name:"PURSUIT DRONE / 自動追撃",rarity:"EPIC",max:5,can:()=>runUpgrades.pursuit<5,desc:()=>`自動追撃を解放・強化 / Lv.${runUpgrades.pursuit}/5`,fn:()=>runUpgrades.pursuit++},
+    {id:"repair",name:"CORE REPAIR / コア修復",rarity:"COMMON",max:99,can:()=>hp<getMaxHP(),desc:()=>`コア耐久を ${[30,25,20,15,10][Math.min(repairCount,4)]}% 回復`,fn:()=>{const pct=[.30,.25,.20,.15,.10][Math.min(repairCount,4)];hp=Math.min(getMaxHP(),hp+getMaxHP()*pct);repairCount++;}}
   ];
-
-  const available = allOptions.filter(o => o.can());
-  available.sort(()=> Math.random()-0.5);
-  const choices = available.slice(0, Math.min(3, available.length));
-
-  const box = $("levelChoices");
-  box.innerHTML = "";
-  choices.forEach(o=>{
-    const btn = document.createElement("button");
-    btn.className = "choice";
-    btn.innerHTML = `<b>${o.name}</b><small>${o.desc()}</small>`;
-    btn.onclick = function(){
-      o.fn();
-      applyRunStats();
-      paused = false;
-      lastTime = performance.now();
-      nextWave();
-      hideAllScreens();
-      showBattleUI();
-      updateHUD();
-    };
+  Object.keys(ammoNames).forEach(id=>{
+    const lv=runUpgrades.ammoLevels[id]||0;
+    const info=ammoInfo[id];
+    options.push({id:"ammo_"+id,name:lv===0?info.jp+" / "+ammoNames[id]+" 解放":info.jp+" 強化 / "+ammoNames[id],rarity:lv===0?"RARE":"EPIC",can:()=>lv<4,desc:()=>lv===0?info.unlock:info.upgrade+"（Lv."+lv+"/4 → "+(lv+1)+"/4）",fn:()=>{runUpgrades.ammoLevels[id]=(runUpgrades.ammoLevels[id]||0)+1;runUpgrades.activeAmmo=id;}});
+  });
+  const eligible=options.filter(o=>o.can());
+  // Three independently rolled rarity slots. No guaranteed rare slot; COMMON x3 is valid.
+  const selected=[];const pool=eligible.slice();
+  for(let i=0;i<3&&pool.length;i++){
+    const rarity=rarityRoll();
+    let candidates=pool.filter(o=>o.rarity===rarity);
+    if(!candidates.length)candidates=pool;
+    const pick=candidates[Math.floor(Math.random()*candidates.length)];
+    selected.push({option:pick,rarity:rarityStyle[pick.rarity]});
+    pool.splice(pool.indexOf(pick),1);
+  }
+  const box=$("levelChoices");box.innerHTML="";
+  selected.forEach(({option:o,rarity:r})=>{
+    const btn=document.createElement("button");btn.className="choice";
+    btn.style.borderColor=r.color;btn.style.boxShadow=`inset 0 0 18px ${r.color}22,0 0 10px ${r.color}22`;
+    btn.innerHTML=`<small style="color:${r.color};font-weight:900;letter-spacing:2px">${r.label}</small><b>${o.name}</b><small>${o.desc()}</small>`;
+    btn.onclick=()=>{o.fn();applyRunStats();paused=false;lastTime=performance.now();nextWave();hideAllScreens();showBattleUI();updateHUD();};
     box.appendChild(btn);
   });
   showScreen("levelScreen");
@@ -851,7 +851,7 @@ function levelUp(){
 
 function nextWave(){
   wave++;
-  if((wave-1)%5===0) shieldCharges = save.core.shield||0;
+  
   cleared = false;
   isBossWave = (wave % 5 === 0);
   bossPending = false;
@@ -864,7 +864,7 @@ function nextWave(){
       if(running && !paused){
         makeEnemy("boss");
         // ボスと一緒に少し雑魚を出す
-        const support = Math.min(3 + Math.floor(wave/8), wave>=51?12:wave>=21?9:6);
+        const support = wave<=5?0:Math.min(3 + Math.floor(wave/8), wave>=51?12:wave>=21?9:6);
         for(let i=0;i<support;i++) makeEnemy(chooseType());
         bossPending = false;
       }
@@ -872,7 +872,7 @@ function nextWave(){
   }else{
     const base = stageSpawnCount(wave);
     spawnLeft = base;
-    spawnTimer = Math.max(0.22,0.62-wave*0.003);
+    spawnTimer = wave<=5?0.28:Math.max(0.22,0.62-wave*0.003);
     const diff=getDifficulty(wave);
     const boundary=[1,6,21,36,51,76,101].includes(wave);
     announce(boundary?diff+" / 難易度\nWAVE / ウェーブ "+wave:"WAVE / ウェーブ "+wave,stageColor(wave));
@@ -913,22 +913,22 @@ function update(dt, now){
       makeEnemy(type);
       if(type === "pair" && Math.random() < 0.65) makeEnemy("pair");
       spawnLeft--;
-      spawnTimer = Math.max(0.16, 0.72 - wave*0.0045);
+      spawnTimer = wave<=5?0.26:Math.max(0.16, 0.72 - wave*0.0045);
     }
   }
 
   const c = corePos();
   coreAngle += dt * 1.15;
 
-  // CORE LAB: SUPPORT FIRE
-  const supportLv = save.core.supportFire||0;
-  if(supportLv > 0){
-    supportTimer -= dt;
-    if(supportTimer <= 0 && enemies.length){
-      const target = enemies.reduce((a,b)=>Math.hypot(a.x-c.x,a.y-c.y)<Math.hypot(b.x-c.x,b.y-c.y)?a:b);
-      const ang = Math.atan2(target.y-c.y,target.x-c.x);
-      bullets.push({x:c.x+Math.cos(ang)*28,y:c.y+Math.sin(ang)*28,vx:Math.cos(ang)*bulletSpeed*0.82,vy:Math.sin(ang)*bulletSpeed*0.82,life:1.5,age:0,ammo:"support",chain:0,splitDone:true,damageScale:0.75});
-      supportTimer = Math.max(5, 10-(supportLv-1)*1.25);
+  // IN-RUN PURSUIT: unlocked and upgraded through level-up choices
+  const pursuitLv = runUpgrades.pursuit||0;
+  if(pursuitLv>0){
+    pursuitTimer -= dt;
+    if(pursuitTimer<=0 && enemies.length){
+      const target=enemies.reduce((a,b)=>Math.hypot(a.x-c.x,a.y-c.y)<Math.hypot(b.x-c.x,b.y-c.y)?a:b);
+      const ang=Math.atan2(target.y-c.y,target.x-c.x);
+      bullets.push({x:c.x+Math.cos(ang)*28,y:c.y+Math.sin(ang)*28,vx:Math.cos(ang)*bulletSpeed*.9,vy:Math.sin(ang)*bulletSpeed*.9,life:1.5,age:0,ammo:"support",chain:0,splitDone:true,damageScale:.45+pursuitLv*.08});
+      pursuitTimer=Math.max(2.8,7.5-pursuitLv*.8);
     }
   }
 
@@ -988,7 +988,7 @@ function update(dt, now){
     }
 
     if(d < 35){
-      takeDamage(e.id==="boss"?26:["tank","spawner"].includes(e.id)?16:["shielder","repairer"].includes(e.id)?11:8);
+      takeDamage(wave<=5?(e.id==="boss"?8:3):(e.id==="boss"?26:["tank","spawner"].includes(e.id)?16:["shielder","repairer"].includes(e.id)?11:8));
       if(e.id==="boss") boss = null;
       enemies.splice(i,1);
       if(hp <= 0) return;
@@ -1018,7 +1018,7 @@ function update(dt, now){
     let remove = b.life <= 0 || b.x < -50 || b.x > W+50 || b.y < -50 || b.y > H+50;
 
     // INTERCEPT SHOT：自弾で敵弾を打ち消す
-    if(!remove && save.skills.intercept){
+    if(!remove){ // 敵弾迎撃は最初から使える標準機能
       for(let k=enemyBullets.length-1;k>=0;k--){
         const eb=enemyBullets[k];
         if(Math.hypot(eb.x-b.x,eb.y-b.y)<11){
@@ -1053,8 +1053,8 @@ function update(dt, now){
             }
             for(let n=0;n<16;n++){const a=Math.random()*Math.PI*2;particles.push({x:b.x,y:b.y,vx:Math.cos(a)*100,vy:Math.sin(a)*100,life:0.35,color:"#ffad55"});}
           }else if(b.ammo==="emp"){
-            e.empTimer=Math.max(e.empTimer||0,1.35);
-          }else if(b.ammo==="ricochet" && b.chain<2){
+            e.empTimer=Math.max(e.empTimer||0,1.15+(runUpgrades.ammoLevels.emp||1)*0.3);
+          }else if(b.ammo==="ricochet" && b.chain<Math.min(5,1+(runUpgrades.ammoLevels.ricochet||1))){
             const next=enemies.filter(other=>other!==e).sort((a,c)=>Math.hypot(a.x-e.x,a.y-e.y)-Math.hypot(c.x-e.x,c.y-e.y))[0];
             if(next && Math.hypot(next.x-e.x,next.y-e.y)<250){
               const ang=Math.atan2(next.y-e.y,next.x-e.x), speed=Math.hypot(b.vx,b.vy);
@@ -1064,7 +1064,7 @@ function update(dt, now){
             }
           }
           if(e.hp <= 0) addKill(e);
-          if(pierce <= 0 && !(b.ammo==="ricochet" && b.chain<2 && bullets[i]===b)) remove = true;
+          if(pierce <= 0 && !(b.ammo==="ricochet" && b.chain<Math.min(5,1+(runUpgrades.ammoLevels.ricochet||1)) && bullets[i]===b)) remove = true;
           break;
         }
       }
@@ -1086,7 +1086,8 @@ function update(dt, now){
     giveWaveReward();
     setTimeout(function(){
       if(running && !paused){
-        if(vipRun){const bonus=grantData(60+Math.floor(wave*6));addDataPopup(W/2,H*0.39,bonus);}
+        // VIP特別報酬もボス・通常ウェーブ報酬とは別枠のため、10%で追加獲得。
+        if(vipRun && Math.random()<0.10){const bonus=grantData(10+Math.min(Math.floor(wave*0.5),20));addDataPopup(W/2,H*0.39,bonus);}
         if(shouldLevelUp()) levelUp();
         else nextWave();
       }
@@ -1313,60 +1314,29 @@ function biStatus(en,jp){return `${en}<span class="jpLine">${jp}</span>`;}
 
 // 恒久強化（コスト高め）
 function renderSkills(){
-  $("skillData").textContent = save.data;
-  const box = $("skillList"); box.innerHTML = "";
-  const systems = [
-    {id:"intercept",name:"INTERCEPT SHOT",desc:"自分の弾で敵の弾を打ち消すシステムを解放",cost:650,kind:"unlock"},
-    {id:"explosive",name:"EXPLOSIVE SHOT",desc:"命中時に周囲の敵も巻き込む爆発弾を解放",cost:550,kind:"ammo"},
-    {id:"emp",name:"EMP SHOT",desc:"命中した敵の動きを一時停止させる弾を解放",cost:700,kind:"ammo"},
-    {id:"ricochet",name:"RICOCHET SHOT",desc:"敵に当たると別の敵へ跳ね返る弾を解放",cost:850,kind:"ammo"},
-    {id:"split",name:"SPLIT SHOT",desc:"飛行中に複数方向へ分散する弾を解放",cost:1000,kind:"ammo"},
-    {id:"dataBonus",name:"DATA BONUS",desc:"敵撃破・ウェーブ報酬のDATA獲得量 +10% / Lv",cost:1000,kind:"upgrade",max:5}
+  $("skillData").textContent=save.data;
+  const box=$("skillList");box.innerHTML="";
+  const systems=[
+    {id:"startDamage",name:"STARTING POWER",desc:"出撃時の攻撃力 +12% / レベル",cost:450,max:5},
+    {id:"startRate",name:"STARTING FIRE RATE",desc:"出撃時の連射速度を少し強化 / 最大5レベル",cost:500,max:5}
   ];
   systems.forEach(item=>{
-    const lv=save.skills[item.id]||0;
-    const unlocked=item.kind==="upgrade"?lv>0:!!lv;
-    const cost=item.kind==="upgrade"?item.cost+lv*900:item.cost;
-    const maxed=item.kind==="upgrade"?lv>=item.max:unlocked;
-    const el=document.createElement("div"); el.className="item"+(unlocked?"":" locked");
-    el.innerHTML=`<b>${item.name}</b>${biDesc(item.desc)}<small>${item.kind==="upgrade"?`LEVEL / レベル ${lv}/${item.max}`:(unlocked?"UNLOCKED / 解放済み":"LOCKED / 未解放")}${maxed?"  /  COMPLETE・完了":"  /  "+cost+" DATA・データ"}</small>`;
-    const btn=document.createElement("button"); btn.className="action"; btn.innerHTML=maxed?"UNLOCKED / 解放済み":(item.kind==="upgrade"&&lv>0?"UPGRADE / 強化":"UNLOCK / 解放");
-    btn.disabled=maxed||save.data<cost;
+    const lv=save.skills[item.id]||0, maxed=lv>=item.max, cost=item.cost+lv* Math.round(item.cost*.72);
+    const el=document.createElement("div");el.className="item"+(maxed?"":" locked");
+    el.innerHTML=`<b>${item.name}</b>${biDesc(item.desc)}<small>LEVEL / レベル ${lv}/${item.max}${maxed?" / MAX・最大":" / NEXT・次回 "+cost+" DATA"}</small>`;
+    const btn=document.createElement("button");btn.className="action";btn.textContent=maxed?"MAX / 最大":"UPGRADE / 強化";btn.disabled=maxed||save.data<cost;
     btn.onclick=()=>{if(maxed||save.data<cost)return;save.data-=cost;save.skills[item.id]=lv+1;saveGame();renderSkills();renderHome();};
-    el.appendChild(btn); box.appendChild(el);
+    el.appendChild(btn);box.appendChild(el);
   });
-  renderAmmoLoadout();
-}
-
-function renderAmmoLoadout(){
-  const box=$("ammoList"); if(!box)return; box.innerHTML="";
-  const ammo=[
-    {id:"standard",name:"STANDARD",desc:"安定した標準弾",unlocked:true},
-    {id:"explosive",name:"EXPLOSIVE",desc:"範囲爆発",unlocked:!!save.skills.explosive},
-    {id:"emp",name:"EMP",desc:"敵を一時停止",unlocked:!!save.skills.emp},
-    {id:"ricochet",name:"RICOCHET",desc:"敵から敵へ跳ね返る",unlocked:!!save.skills.ricochet},
-    {id:"split",name:"SPLIT",desc:"飛行中に3方向へ分散",unlocked:!!save.skills.split}
-  ];
-  if(!ammo.some(a=>a.id===(save.skills.activeAmmo||"standard")&&a.unlocked)) save.skills.activeAmmo="standard";
-  ammo.forEach(a=>{
-    const btn=document.createElement("button"); btn.className="action";
-    btn.innerHTML=(a.id===(save.skills.activeAmmo||"standard")?"✓ ":"")+a.name+`<small class="jpLine">${a.desc}</small>`+(a.unlocked?"":" / LOCKED / 未解放");
-    btn.disabled=!a.unlocked;
-    btn.style.opacity=a.unlocked?"1":".35";
-    btn.onclick=()=>{save.skills.activeAmmo=a.id;saveGame();renderAmmoLoadout();};
-    box.appendChild(btn);
-  });
-  saveGame();
 }
 
 function renderCore(){
   $("coreData").textContent=save.data;
   const box=$("coreList"); box.innerHTML="";
   const research=[
-    {id:"integrity",name:"CORE CAPACITY",desc:"最大耐久を +8",cost:500,max:6,unlockFirst:false},
-    {id:"armor",name:"CORE ARMOR",desc:"受けるダメージを軽減",cost:650,max:5,unlockFirst:false},
-    {id:"shield",name:"EMERGENCY SHIELD",desc:"5ウェーブごとに被ダメージを防ぐ。Lvごとに発動回数 +1（最大5回）",cost:1200,max:5,unlockFirst:true},
-    {id:"supportFire",name:"SUPPORT FIRE",desc:"コアから自動支援射撃。Lvが上がるほど発射間隔が短縮（Lv5で5秒）",cost:1500,max:5,unlockFirst:true}
+    {id:"integrity",name:"MAX HP / 最大体力",desc:"コアの最大体力を +8。耐久力を恒久的に強化する。",cost:500,max:10,unlockFirst:false},
+    {id:"dataDrop",name:"DATA DROP RATE / DATAドロップ率",desc:"ボス・ウェーブ報酬以外の敵撃破時DATAドロップ率を +4%。基本10%、最大30%。",cost:400,max:5,unlockFirst:false},
+    {id:"armor",name:"CORE ARMOR / コア装甲",desc:"受けるダメージを軽減する。",cost:650,max:5,unlockFirst:false}
   ];
   research.forEach(item=>{
     const lv=save.core[item.id]||0;
@@ -1374,7 +1344,8 @@ function renderCore(){
     const maxed=lv>=item.max;
     const el=document.createElement("div"); el.className="item"+(lv===0&&item.unlockFirst?" locked":"");
     const status=item.unlockFirst?(lv===0?"LOCKED / 未解放":"UNLOCKED / 解放済み"):`Lv ${lv}/${item.max}`;
-    el.innerHTML=`<b>${item.name}</b>${biDesc(item.desc)}<small>${status} / ${status==="LOCKED / 未解放"?"未解放":"解放済み"}${maxed?"  /  MAX・最大":"  /  "+cost+" DATA・データ"}</small>`;
+    const detail=item.id==="dataDrop"?`<small>現在の敵DATAドロップ率：${10+lv*4}% / 最大30%</small>`:item.id==="integrity"?`<small>現在の最大体力：${getMaxHP()} / 上限180</small>`:"";
+    el.innerHTML=`<b>${item.name}</b>${biDesc(item.desc)}${detail}<small>${status}${maxed?"  /  MAX・最大":"  /  "+cost+" DATA・データ"}</small>`;
     const btn=document.createElement("button"); btn.className="action"; btn.textContent=maxed?"MAX / 最大":(item.unlockFirst&&lv===0?"UNLOCK / 解放":"RESEARCH / 研究");
     btn.disabled=maxed||save.data<cost;
     btn.onclick=()=>{if(maxed||save.data<cost)return;save.data-=cost;save.core[item.id]=lv+1;if(item.id==="shield"&&lv===0&&running)shieldCharges=1;saveGame();renderCore();renderHome();};
@@ -1419,8 +1390,8 @@ function renderVIP(){
   const worldTitle=document.createElement("div");worldTitle.className="item vipItem";
   worldTitle.innerHTML='<b>🌍 WORLD SELECT / ワールド選択</b><small>Switch freely between worlds you own / 購入した世界は何度でも切り替え可能。敵の役割・攻撃方法はそのままに、見た目と世界観が変化します。</small>';
   box.appendChild(worldTitle);
-  Object.values(WORLD_DATA).forEach(w=>{
-    const owned=w.id==="animal"||!!save.vip.worlds[w.id];
+  Object.values(WORLD_DATA).filter(w=>w.id!=="animal").forEach(w=>{
+    const owned=!!save.vip.worlds[w.id];
     const selected=(save.vip.selectedWorld||"animal")===w.id;
     const el=document.createElement("div");el.className="item vipItem"+(owned?"":" locked");
     el.innerHTML=`<b>${w.name} ${selected?"/ SELECTED":""}</b><small>${w.tag}</small>${biDesc(w.desc)}<small>${owned?(selected?"CURRENT WORLD / 選択中":"OWNED / PERMANENT・所有済み"):"UNLOCK / "+w.cost.toLocaleString()+" DATA"}</small>`;
@@ -1458,11 +1429,11 @@ function renderVIP(){
   ];
   const title=document.createElement("div");title.className="item vipItem";title.innerHTML='<b>♛ VIP SYSTEMS / VIP特典</b><small>ワールド購入とは別枠の特別機能。</small>';box.appendChild(title);
   if(save.vip.specialStage){const launch=document.createElement("button");launch.className="action primary";launch.textContent="▶ ENTER ANOMALY PROTOCOL / 特殊ステージ開始";launch.onclick=()=>{startBattle(true);};box.appendChild(launch);}
-  offers.forEach(o=>{
-    const owned=!!save.vip[o.id];const el=document.createElement("div");el.className="item vipItem"+(owned?"":" locked");
-    el.innerHTML=`<b>${o.name}</b><small>${o.desc}</small><small>${owned?"OWNED / PERMANENT・所有済み":"VIP ACCESS / "+o.cost.toLocaleString()+" DATA"}</small>`;
-    const btn=document.createElement("button");btn.className="action";btn.textContent=owned?"OWNED":"PURCHASE / 購入";btn.disabled=owned||save.data<o.cost;
-    btn.onclick=()=>{if(owned||save.data<o.cost)return;save.data-=o.cost;save.vip[o.id]=true;saveGame();renderVIP();renderHome();};
+  offers.filter(o=>!save.vip[o.id]).forEach(o=>{
+    const el=document.createElement("div");el.className="item vipItem locked";
+    el.innerHTML=`<b>${o.name}</b><small>${o.desc}</small><small>VIP ACCESS / ${o.cost.toLocaleString()} DATA</small>`;
+    const btn=document.createElement("button");btn.className="action";btn.textContent="PURCHASE / 購入";btn.disabled=save.data<o.cost;
+    btn.onclick=()=>{if(save.data<o.cost)return;save.data-=o.cost;save.vip[o.id]=true;saveGame();renderVIP();renderHome();};
     el.appendChild(btn);box.appendChild(el);
   });
 }
